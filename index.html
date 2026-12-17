@@ -6,7 +6,6 @@
   <title>Ruang Pengayaan Ujian • MDTU Madaarisul Ulum Tafsiriyyah (YAMUT)</title>
   <!-- Memanggil file tailwindcss.js lokal -->
   <script src="tailwindcss.js"></script>
-  <link rel="icon" href="favicon.png" type="image/png">
   <!-- 3 Font Premium: Playfair Display, Plus Jakarta Sans, & Amiri -->
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -785,87 +784,140 @@
         ? "text-sm sm:text-base"
         : (ukuranFontAktif === "lg" ? "text-xl sm:text-2xl" : "text-base sm:text-lg");
 
-      // =====================================================================
-      // MODE A: TAMPILAN GABUNGAN SOAL MENJODOHKAN (NO. 16 - 25 SEKALIGUS)
-      // =====================================================================
-      if (modeJodoh && rentang.awal !== -1) {
-        document.getElementById("q-number").innerText = `${rentang.awal + 1} - ${rentang.akhir + 1}`;
+  function bukaModalJodoh(noSoal, nomorTampil, teksSoal, daftarPilihanKanan, hurufTerpakai) {
+    let modal = document.getElementById("modal-pilih-jodoh");
+    if (!modal) {
+      modal = document.createElement("div");
+      modal.id = "modal-pilih-jodoh";
+      modal.className = "fixed inset-0 z-50 bg-black/75 backdrop-blur-xs flex items-end sm:items-center justify-center p-0 sm:p-4";
+      modal.onclick = (e) => { if (e.target === modal) modal.classList.add("hidden"); };
+      document.body.appendChild(modal);
+    }
 
-        const teksPilihanMentah = String(daftarSoal[rentang.awal].opsi.A || "");
-        const daftarPilihanKanan = teksPilihanMentah
-          .split("|")
-          .map(item => item.trim())
-          .filter(Boolean);
+    const jawabanSaatIni = jawabanUser[noSoal] || "";
+    let listHtml = "";
 
-        const hurufTerpakai = {};
-        for (let i = rentang.awal; i <= rentang.akhir; i++) {
-          const jwb = jawabanUser[daftarSoal[i].no];
-          if (jwb) hurufTerpakai[jwb] = daftarSoal[i].no;
+    daftarPilihanKanan.forEach(item => {
+      const hurufMatch = item.match(/^([A-K])\.\s*/i);
+      const huruf = hurufMatch ? hurufMatch[1].toUpperCase() : "";
+      const isArab = mengandungArab(item);
+      const dipakaiNo = hurufTerpakai[huruf];
+      const terpilihDiSini = (jawabanSaatIni === huruf);
+      const dipakaiLain = (dipakaiNo && dipakaiNo !== noSoal);
+
+      let styleBtn = "w-full text-left px-4 py-3 rounded-xl border transition flex items-center justify-between gap-2 cursor-pointer ";
+      let badgeStatus = "";
+
+      if (terpilihDiSini) {
+        styleBtn += "bg-emerald-800 border-amber-400 text-amber-300 font-extrabold ring-2 ring-amber-400/50";
+        badgeStatus = `<span class="text-[10px] px-2 py-0.5 rounded bg-amber-400 text-emerald-950 font-extrabold shrink-0">Terpilih</span>`;
+      } else if (dipakaiLain) {
+        styleBtn += "bg-amber-950/60 border-amber-500/50 text-amber-200 hover:bg-amber-900/60";
+        badgeStatus = `<span class="text-[10px] px-2 py-0.5 rounded bg-amber-500/20 border border-amber-400/40 text-amber-300 shrink-0">Dipakai No. ${dipakaiNo}</span>`;
+      } else {
+        styleBtn += "bg-emerald-900/60 border-emerald-700/70 text-white hover:border-amber-400 hover:bg-emerald-900";
+      }
+
+      listHtml += `
+        <button type="button" onclick="pilihJawaban('${noSoal}', '${huruf}'); document.getElementById('modal-pilih-jodoh').classList.add('hidden');" class="${styleBtn}">
+          <span class="${isArab ? 'teks-arab !text-xl !leading-normal' : 'text-xs sm:text-sm font-medium'}">${item}</span>
+          ${badgeStatus}
+        </button>
+      `;
+    });
+
+    modal.innerHTML = `
+      <div class="bg-emerald-950 border-t-2 sm:border-2 border-amber-400/40 rounded-t-2xl sm:rounded-2xl w-full max-w-md p-5 shadow-2xl fade-up max-h-[85vh] flex flex-col">
+        <div class="flex items-start justify-between gap-2 border-b border-emerald-800 pb-3 mb-3">
+          <div>
+            <span class="text-[11px] font-extrabold uppercase tracking-wider text-amber-300">Pilih Jawaban • Soal No. ${nomorTampil}</span>
+            <p class="text-xs text-emerald-200/80 line-clamp-2 mt-0.5">${teksSoal}</p>
+          </div>
+          <button type="button" onclick="document.getElementById('modal-pilih-jodoh').classList.add('hidden')" class="w-8 h-8 rounded-lg bg-emerald-900 text-emerald-200 font-bold shrink-0 cursor-pointer">✕</button>
+        </div>
+        <div class="space-y-2 overflow-y-auto pr-1 flex-grow">
+          ${listHtml}
+        </div>
+      </div>
+    `;
+    modal.classList.remove("hidden");
+  }
+
+    // =====================================================================
+    // MODE A: TAMPILAN GABUNGAN SOAL MENJODOHKAN (TOMBOL PILIH + POP-UP A-K)
+    // =====================================================================
+    if (modeJodoh && rentang.awal !== -1) {
+      document.getElementById("q-number").innerText = `${rentang.awal + 1} - ${rentang.akhir + 1}`;
+
+      const teksPilihanMentah = String(daftarSoal[rentang.awal].opsi.A || "");
+      const daftarPilihanKanan = teksPilihanMentah
+        .split("|")
+        .map(item => item.trim())
+        .filter(Boolean);
+
+      // Petakan huruf ke teks lengkapnya (misal: { A: "A. lailatul qodar", ... })
+      const petaTeksPilihan = {};
+      daftarPilihanKanan.forEach(item => {
+        const hurufMatch = item.match(/^([A-K])\.\s*/i);
+        if (hurufMatch) {
+          petaTeksPilihan[hurufMatch[1].toUpperCase()] = item;
         }
+      });
 
-        qTextEl.className = `text-slate-900 ${kelasUkuran} font-bold leading-relaxed mb-4 pb-3 border-b border-slate-200/80`;
-        qTextEl.innerHTML = `🔗 <span class="text-emerald-900">Soal Menjodohkan (Nomor ${rentang.awal + 1} s.d. ${rentang.akhir + 1})</span><div class="text-xs sm:text-sm font-normal text-slate-500 mt-1">Cocokkan setiap pernyataan dengan daftar pilihan jawaban (A – K) yang tersedia.</div>`;
+      // Lacak huruf mana yang sudah dipakai di nomor berapa saja
+      const hurufTerpakai = {};
+      for (let i = rentang.awal; i <= rentang.akhir; i++) {
+        const jwb = jawabanUser[daftarSoal[i].no];
+        if (jwb) hurufTerpakai[jwb] = daftarSoal[i].no;
+      }
 
-        const boxKanan = document.createElement("div");
-        boxKanan.className = "mb-6 p-4 rounded-xl bg-emerald-950 text-slate-100 border border-amber-400/40 shadow-md";
-        let htmlPilihan = `<div class="text-xs font-extrabold uppercase tracking-wider text-amber-300 mb-2.5">📋 Daftar Pilihan Pasangan (A – K):</div><div class="grid grid-cols-1 sm:grid-cols-2 gap-1.5 sm:gap-2">`;
+      qTextEl.className = `text-slate-900 ${kelasUkuran} font-bold leading-relaxed mb-5 pb-3 border-b border-slate-200/80`;
+      qTextEl.innerHTML = `🔗 <span class="text-emerald-900">Soal Menjodohkan (Nomor ${rentang.awal + 1} s.d. ${rentang.akhir + 1})</span><div class="text-xs sm:text-sm font-normal text-slate-500 mt-1">Ketuk tombol di bawah setiap soal untuk memilih pasangan jawaban (A – K).</div>`;
 
-        daftarPilihanKanan.forEach(teksItem => {
-          const isArabItem = mengandungArab(teksItem);
-          htmlPilihan += `<div class="px-3 py-1.5 rounded-lg bg-emerald-900/70 border border-emerald-700/60 text-xs sm:text-sm font-medium text-emerald-50 ${isArabItem ? 'teks-arab' : ''}">${teksItem}</div>`;
-        });
-        htmlPilihan += `</div>`;
-        boxKanan.innerHTML = htmlPilihan;
-        container.appendChild(boxKanan);
-        // Daftar 10 Pernyataan Soal (No. 16 - 25) + Tombol Pilihan A - K
-        const hurufList = ["A", "B", "C", "D", "E", "F", "G", "H", "I", "J", "K"];
+      // Buat 10 Kartu Soal (No. 16 - 25) dengan Tombol Dropdown Ringkas
+      for (let i = rentang.awal; i <= rentang.akhir; i++) {
+        const itemSoal = daftarSoal[i];
+        const teksBersih = bersihkanTagJodoh(itemSoal.pertanyaan);
+        const isArabSoal = mengandungArab(teksBersih);
+        const jawabanNomorIni = jawabanUser[itemSoal.no] || "";
+        const labelTerpilih = jawabanNomorIni ? (petaTeksPilihan[jawabanNomorIni] || jawabanNomorIni) : "";
 
-        for (let i = rentang.awal; i <= rentang.akhir; i++) {
-          const itemSoal = daftarSoal[i];
-          const teksBersih = bersihkanTagJodoh(itemSoal.pertanyaan);
-          const isArabSoal = mengandungArab(teksBersih);
-          const jawabanNomorIni = jawabanUser[itemSoal.no] || "";
+        const kartuBaris = document.createElement("div");
+        kartuBaris.className = jawabanNomorIni
+          ? "p-4 rounded-xl border-2 border-emerald-600/70 bg-emerald-50/50 space-y-3"
+          : "p-4 rounded-xl border border-slate-300 bg-white space-y-3";
 
-          const kartuBaris = document.createElement("div");
-          kartuBaris.className = jawabanNomorIni
-            ? "p-4 rounded-xl border-2 border-emerald-600/70 bg-emerald-50/50 space-y-3"
-            : "p-4 rounded-xl border border-slate-300 bg-white space-y-3";
+        const headerBaris = document.createElement("div");
+        headerBaris.className = "flex items-start gap-2.5";
+        headerBaris.innerHTML = `
+          <span class="px-2.5 py-0.5 rounded-lg bg-emerald-800 text-amber-300 font-extrabold text-xs shrink-0 mt-0.5">No. ${i + 1}</span>
+          <div class="${isArabSoal ? 'teks-arab w-full' : kelasUkuran + ' font-medium text-slate-900'}">${teksBersih}</div>
+        `;
+        kartuBaris.appendChild(headerBaris);
 
-          const headerBaris = document.createElement("div");
-          headerBaris.className = "flex items-start gap-2.5";
-          headerBaris.innerHTML = `
-            <span class="px-2.5 py-0.5 rounded-lg bg-emerald-800 text-amber-300 font-extrabold text-xs shrink-0 mt-0.5">No. ${i + 1}</span>
-            <div class="${isArabSoal ? 'teks-arab w-full' : kelasUkuran + ' font-medium text-slate-900'}">${teksBersih}</div>
+        // Tombol Dropdown (Menyerupai kotak 'Pilih Arsip Lembar' di foto 4)
+        const btnPilih = document.createElement("button");
+        btnPilih.type = "button";
+        btnPilih.onclick = () => bukaModalJodoh(itemSoal.no, i + 1, teksBersih, daftarPilihanKanan, hurufTerpakai);
+        
+        if (jawabanNomorIni) {
+          const isArabJwb = mengandungArab(labelTerpilih);
+          btnPilih.className = "w-full px-4 py-3 rounded-xl border-2 border-emerald-700 bg-emerald-800 text-amber-300 font-bold text-left flex items-center justify-between gap-2 shadow-xs cursor-pointer transition hover:bg-emerald-900";
+          btnPilih.innerHTML = `
+            <span class="${isArabJwb ? 'teks-arab !text-xl !leading-normal' : 'text-xs sm:text-sm truncate'}">${labelTerpilih}</span>
+            <span class="text-xs bg-emerald-950/60 px-2 py-1 rounded-md text-emerald-200 shrink-0">Ubah ▾</span>
           `;
-          kartuBaris.appendChild(headerBaris);
-
-          const barisTombol = document.createElement("div");
-          barisTombol.className = "flex flex-wrap items-center gap-1.5 pt-1";
-
-          hurufList.forEach(huruf => {
-            const terpilihDiSini = (jawabanNomorIni === huruf);
-            const dipakaiDiNomorLain = (hurufTerpakai[huruf] && hurufTerpakai[huruf] !== itemSoal.no);
-
-            const btnHuruf = document.createElement("button");
-            btnHuruf.type = "button";
-            btnHuruf.innerText = huruf;
-            btnHuruf.onclick = () => pilihJawaban(itemSoal.no, huruf);
-
-            if (terpilihDiSini) {
-              btnHuruf.className = "w-8 h-8 sm:w-9 sm:h-9 rounded-lg bg-emerald-800 text-amber-300 font-extrabold text-xs sm:text-sm shadow-sm ring-2 ring-amber-400 cursor-pointer transition";
-            } else if (dipakaiDiNomorLain) {
-              btnHuruf.className = "w-8 h-8 sm:w-9 sm:h-9 rounded-lg border border-dashed border-amber-500 bg-amber-50/70 text-amber-800 font-semibold text-xs sm:text-sm hover:bg-amber-100 cursor-pointer transition";
-              btnHuruf.title = "Sudah dipilih di soal lain";
-            } else {
-              btnHuruf.className = "w-8 h-8 sm:w-9 sm:h-9 rounded-lg border border-slate-300 bg-slate-50 hover:border-emerald-600 hover:bg-emerald-50 text-slate-700 font-bold text-xs sm:text-sm cursor-pointer transition";
-            }
-
-            barisTombol.appendChild(btnHuruf);
-          });
-
-          kartuBaris.appendChild(barisTombol);
-          container.appendChild(kartuBaris);
+        } else {
+          btnPilih.className = "w-full px-4 py-3 rounded-xl border border-slate-300 bg-slate-50 hover:border-emerald-600 hover:bg-emerald-50/40 text-slate-600 font-semibold text-xs sm:text-sm text-left flex items-center justify-between gap-2 cursor-pointer transition";
+          btnPilih.innerHTML = `
+            <span>-- Pilih Pasangan Jawaban (A - K) --</span>
+            <span class="text-slate-400">▾</span>
+          `;
         }
+
+        kartuBaris.appendChild(btnPilih);
+        container.appendChild(kartuBaris);
+      }
 
       // =====================================================================
       // MODE B: TAMPILAN PILIHAN GANDA BIASA (NO. 1 - 15)

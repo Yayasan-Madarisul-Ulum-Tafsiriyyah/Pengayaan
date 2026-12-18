@@ -6,7 +6,6 @@
   <title>Ruang Pengayaan Ujian • MDTU Madaarisul Ulum Tafsiriyyah (YAMUT)</title>
   <!-- Memanggil file tailwindcss.js lokal -->
   <script src="tailwindcss.js"></script>
-  <link rel="icon" href="favicon.png" type="image/png">
   <!-- 3 Font Premium: Playfair Display, Plus Jakarta Sans, & Amiri -->
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -923,15 +922,48 @@
       // =====================================================================
       // MODE B: TAMPILAN PILIHAN GANDA BIASA (NO. 1 - 15)
       // =====================================================================
-      } else {
-        document.getElementById("q-number").innerText = idx + 1;
-        qTextEl.innerText = soal.pertanyaan;
+    } else {
+      document.getElementById("q-number").innerText = idx + 1;
 
-        if (mengandungArab(soal.pertanyaan)) {
-          qTextEl.className = "teks-arab text-slate-900 mb-6 pb-5 border-b border-slate-200/80";
-        } else {
-          qTextEl.className = `text-slate-900 ${kelasUkuran} font-medium leading-relaxed mb-6 pb-5 border-b border-slate-200/80`;
-        }
+      const teksSoal = String(soal.pertanyaan);
+      const adaHurufArab = mengandungArab(teksSoal);
+      const adaHurufLatin = /[a-zA-Z]/.test(teksSoal);
+
+      if (teksSoal.includes("|")) {
+        // 1. Jika ada pemisah | -> Arab tampil di kotak atas, Latin di bawah
+        const bagian = teksSoal.split("|");
+        const teksArab = bagian[0].trim();
+        const teksLatin = bagian[1].trim();
+
+        qTextEl.className = "mb-6 pb-5 border-b border-slate-200/80 space-y-3";
+        qTextEl.innerHTML = `
+          <div class="teks-arab bg-emerald-50/70 border border-emerald-200/80 rounded-xl px-4 py-3 text-emerald-950">
+            ${teksArab}
+          </div>
+          <div class="text-slate-900 ${kelasUkuran} font-medium leading-relaxed">
+            ${teksLatin}
+          </div>
+        `;
+
+      } else if (adaHurufArab && !adaHurufLatin) {
+        // 2. Jika 100% Arab (Arab hungkul) -> Full rata kanan Amiri
+        qTextEl.innerText = teksSoal;
+        qTextEl.className = "teks-arab text-slate-900 mb-6 pb-5 border-b border-slate-200/80";
+
+      } else if (adaHurufArab && adaHurufLatin) {
+        // 3. Jika sisipan Arab pendek di tengah kalimat (tanpa |) -> Sebaris
+        const teksTerformat = teksSoal.replace(
+          /([\u0600-\u06FF\u0750-\u077F\u08A0-\u08FF]+(?:\s+[\u0600-\u06FF\u0750-\u077F\u08A0-\u08FF]+)*)/g,
+          '<span dir="rtl" style="font-family: \'Amiri\', serif; font-size: 1.45em; unicode-bidi: isolate; display: inline-block; margin: 0 4px;">$1</span>'
+        );
+        qTextEl.innerHTML = teksTerformat;
+        qTextEl.className = `text-slate-900 ${kelasUkuran} font-medium leading-relaxed mb-6 pb-5 border-b border-slate-200/80`;
+
+      } else {
+        // 4. Jika 100% Latin biasa
+        qTextEl.innerText = teksSoal;
+        qTextEl.className = `text-slate-900 ${kelasUkuran} font-medium leading-relaxed mb-6 pb-5 border-b border-slate-200/80`;
+      }
 
         ["A", "B", "C", "D"].forEach(huruf => {
           if (!soal.opsi[huruf]) return;
